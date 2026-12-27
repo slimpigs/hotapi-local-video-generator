@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HotAPI 本地视频生成器</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #0f0f12;
+    color: #e0e0e0;
+    margin: 0;
+    padding: 20px;
+    line-height: 1.5;
+  }
+  .container { max-width: 860px; margin: 0 auto; }
+  h1 { text-align: center; color: #ff6b35; margin-bottom: 8px; }
+  .subtitle { text-align: center; color: #888; margin-bottom: 24px; font-size: 14px; }
+  .card {
+    background: #1a1a1f;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    border: 1px solid #2a2a30;
+  }
+  label { display: block; margin-bottom: 6px; font-weight: 500; color: #ccc; }
+  input, select, textarea, button {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #333;
+    background: #111;
+    color: #fff;
+    font-size: 15px;
+    margin-bottom: 14px;
+  }
+  textarea { min-height: 80px; resize: vertical; }
+  button {
+    background: #ff6b35;
+    color: white;
+    border: none;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { background: #ff5722; }
+  button:disabled { background: #555; cursor: not-allowed; }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+  .status {
+    padding: 12px;
+    border-radius: 8px;
+    background: #222;
+    margin-top: 12px;
+    min-height: 40px;
+  }
+  video { width: 100%; border-radius: 8px; margin-top: 12px; background: #000; }
+  .error { color: #ff5252; }
+  .success { color: #4caf50; }
+  .small { font-size: 13px; color: #888; }
+  .key-section { background: #2a1a12; border-color: #ff6b35; }
+  .mode-btns { display: flex; gap: 10px; margin-bottom: 16px; }
+  .mode-btns button { margin-bottom: 0; background: #333; }
+  .mode-btns button.active { background: #ff6b35; }
+  #imageSection { display: none; }
+  .preview-img { max-width: 200px; max-height: 150px; border-radius: 8px; margin-top: 8px; display: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>HotAPI 本地视频生成器</h1>
+  <div class="subtitle">文生视频 + 图生视频 · 同一局域网可用</div>
+
+  <div class="card key-section" id="keyCard">
+    <label>HotAPI API Key</label>
+    <input type="password" id="apiKey" placeholder="hk_live_..." />
+    <button onclick="saveKey()">保存 Key</button>
+    <div class="small">Key 仅保存在本机 config.json。建议优先使用环境变量 HOTAPI_API_KEY。</div>
+    <div id="keyStatus" class="small"></div>
+  </div>
+
+  <div class="card">
+    <div class="mode-btns">
+      <button id="btnT2V" class="active" onclick="setMode('t2v')">文生视频</button>
+      <button id="btnI2V" onclick="setMode('i2v')">图生视频</button>
+    </div>
+
+    <label>模型</label>
+    <select id="model" onchange="updateOptions()">
+      {% for key, info in models.items() %}
+      <option value="{{ key }}">{{ info.name }}</option>
+      {% endfor %}
+    </select>
+
+    <div id="imageSection">
+      <label>上传首帧图片（或填写图片 URL）</label>
+      <input type="file" id="imageFile" accept="image/jpeg,image/png,image/webp" />
+      <img id="preview" class="preview-img" />
+      <input type="text" id="imageUrl" placeholder="或直接粘贴图片 HTTPS URL（二选一）" />
+      <div class="small">图片会临时上传到 HotAPI（24小时后自动删除），用于作为视频首帧。</div>
+    </div>
+
+    <label id="promptLabel">提示词 (Prompt)</label>
+    <textarea id="prompt" placeholder="描述画面内容与运动..."></textarea>
+
+    <div class="row">
+      <div>
+        <label>时长 (秒)</label>
+        <input type="number" id="duration" value="5" min="2" max="45" />
+      </div>
+      <div>
+        <label>分辨率</label>
+        <select id="resolution"></select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>比例</label>
+        <select id="ratio">
+          <option value="16:9">16:9 横屏</option>
+          <option value="9:16">9:16 竖屏</option>
+          <option value="1:1">1:1 方形</option>
+          <option value="4:3">4:3</option>
+          <option value="3:4">3:4</option>
+          <option value="adaptive">自适应</option>
+        </select>
+      </div>
+      <div>
+        <label>Seed (可选)</label>
+        <input type="number" id="seed" placeholder="留空随机" />
+      </div>
+    </div>
+
+    <label>
+      <input type="checkbox" id="generateAudio" checked style="width:auto; margin-right:8px;">
+      生成同步音频
+    </label>
+
+    <button id="genBtn" onclick="generate()">生成视频</button>
+
+    <div class="status" id="status">准备就绪</div>
+    <video id="video" controls style="display:none;"></video>
+  </div>
+
+  <div class="small" style="text-align:center; margin-top:30px;">
+    生成结果在 HotAPI CDN 上保留 7 天，请及时下载。<br>
+    图生视频的上传图片会在 24 小时后自动删除。费用按秒计费。
+  </div>
+</div>
+
+<script>
+const MODELS = {{ models | tojson }};
+let currentMode = "t2v";
+
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById("btnT2V").classList.toggle("active", mode === "t2v");
+  document.getElementById("btnI2V").classList.toggle("active", mode === "i2v");
+  document.getElementById("imageSection").style.display = mode === "i2v" ? "block" : "none";
+  const promptLabel = document.getElementById("promptLabel");
+  const prompt = document.getElementById("prompt");
+  if (mode === "i2v") {
+    promptLabel.textContent = "运动提示词 (可选，指导画面如何动)";
+    prompt.placeholder = "例如：缓慢推近镜头，头发被风吹动，电影感运镜...";
+  } else {
+    promptLabel.textContent = "提示词 (Prompt)";
+    prompt.placeholder = "描述画面内容与运动...";
+  }
+}
+
+function updateOptions() {
+  const model = document.getElementById("model").value;
+  const info = MODELS[model];
+  const resSelect = document.getElementById("resolution");
+  resSelect.innerHTML = "";
+  info.resolutions.forEach(r => {
+    const opt = document.createElement("option");
+    opt.value = r;
+    opt.textContent = r;
+    if (r === info.default_res) opt.selected = true;
+    resSelect.appendChild(opt);
+  });
+  const dur = document.getElementById("duration");
+  dur.min = info.durations[0];
+  dur.max = info.durations[info.durations.length - 1];
+  if (parseInt(dur.value) < dur.min || parseInt(dur.value) > dur.max) dur.value = Math.min(5, dur.max);
+}
+
+// 图片预览
+document.getElementById("imageFile").addEventListener("change", function(e) {
+  const file = e.target.files[0];
+  const preview = document.getElementById("preview");
+  if (file) {
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      preview.src = ev.target.result;
+      preview.style.display = "block";
+    };
+    reader.readAsDataURL(file);
+  } else {
+    preview.style.display = "none";
+  }
+});
+
+async function saveKey() {
+  const key = document.getElementById("apiKey").value.trim();
+  if (!key) return alert("请输入 Key");
+  const res = await fetch("/api/config", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({api_key: key})
+  });
+  const data = await res.json();
+  document.getElementById("keyStatus").innerHTML = data.ok ? '<span class="success">Key 已保存</span>' : "保存失败";
+}
+
+async function generate() {
+  const btn = document.getElementById("genBtn");
+  const statusEl = document.getElementById("status");
+  const videoEl = document.getElementById("video");
+
+  btn.disabled = true;
+  statusEl.innerHTML = "正在提交任务...";
+  videoEl.style.display = "none";
+
+  const formData = new FormData();
+  formData.append("mode", currentMode);
+  formData.append("model", document.getElementById("model").value);
+  formData.append("prompt", document.getElementById("prompt").value);
+  formData.append("duration_seconds", document.getElementById("duration").value);
+  formData.append("resolution", document.getElementById("resolution").value);
+  formData.append("ratio", document.getElementById("ratio").value);
+  formData.append("generate_audio", document.getElementById("generateAudio").checked);
+  const seed = document.getElementById("seed").value;
+  if (seed) formData.append("seed", seed);
+
+  if (currentMode === "i2v") {
+    const fileInput = document.getElementById("imageFile");
+    const urlInput = document.getElementById("imageUrl").value.trim();
+    if (fileInput.files[0]) {
+      formData.append("image", fileInput.files[0]);
+    } else if (urlInput) {
+      formData.append("image_url", urlInput);
+    } else {
+      statusEl.innerHTML = '<span class="error">请上传图片或填写图片 URL</span>';
+      btn.disabled = false;
+      return;
+    }
+  }
+
+  try {
+    const res = await fetch("/api/generate", {
+      method: "POST",
+      body: formData
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "提交失败");
+
+    statusEl.innerHTML = `任务已提交 (${data.task_id})<br>预估费用: ${data.estimated_credits || "?"} credits<br>正在生成中，请稍候...`;
+    pollStatus(data.task_id);
+  } catch (e) {
+    statusEl.innerHTML = `<span class="error">${e.message}</span>`;
+    btn.disabled = false;
+  }
+}
+
+async function pollStatus(taskId) {
+  const statusEl = document.getElementById("status");
+  const videoEl = document.getElementById("video");
+  const btn = document.getElementById("genBtn");
+
+  const interval = setInterval(async () => {
+    try {
+      const res = await fetch(`/api/status/${taskId}`);
+      const data = await res.json();
+
+      if (data.error && data.status !== "failed") {
+        clearInterval(interval);
+        statusEl.innerHTML = `<span class="error">${data.error}</span>`;
+        btn.disabled = false;
+        return;
+      }
+
+      if (data.status === "succeeded") {
+        clearInterval(interval);
+        statusEl.innerHTML = `<span class="success">生成成功！</span><br>实际费用: ${data.actual_credits || "?"} credits`;
+        if (data.video_url) {
+          videoEl.src = data.video_url;
+          videoEl.style.display = "block";
+          videoEl.play().catch(()=>{});
+        }
+        btn.disabled = false;
+      } else if (data.status === "failed") {
+        clearInterval(interval);
+        statusEl.innerHTML = `<span class="error">失败: ${data.error || "未知错误"}</span>`;
+        btn.disabled = false;
+      } else {
+        statusEl.innerHTML = `状态: ${data.status} ... 正在生成`;
+      }
+    } catch (e) {}
+  }, 4000);
+}
+
+// 初始化
+updateOptions();
+setMode("t2v");
+fetch("/api/config").then(r => r.json()).then(d => {
+  if (d.has_key) {
+    document.getElementById("keyStatus").innerHTML = '<span class="success">已检测到 API Key</span>';
+  }
+});
+</script>
+</body>
+</html>
