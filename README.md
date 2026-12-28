@@ -1,75 +1,62 @@
-# HotAPI 本地视频生成器
+# HotAPI 本地生成器 · MIL-SPEC
 
-一个简单的本地 Web 应用，可以在同一局域网内使用，通过 HotAPI 生成视频。
+本地局域网可用的 HotAPI 生成工具，支持文生视频、图生视频、文生图、图生图。
+
+UI 采用 phosphor-green 黑客终端风格（MIL-SPEC），带 CRT 扫描线、数字雨、glitch 标题和启动序列。
 
 ## 功能
 
-- **文生视频**（Text-to-Video）
-- **图生视频**（Image-to-Video）：上传本地图片或粘贴图片 URL 作为首帧
-- 支持多个热门模型（Wan 3.0、Seedance 2.6 Flash / 2.5 / 2.6、HappyWan）
-- 可调时长、分辨率、比例、Seed、是否生成音频
-- 自动轮询任务状态，生成完成后直接播放
-- API Key 保存在本地 `config.json`
+- **视频**：文生视频 / 图生视频（Wan 3.0、Seedance 系列、HappyWan）
+- **图像**：文生图 / 图生图（Z-Image、Seedream 5.0 Flash / Lite）
+- Seedance 图生视频自动不传 `ratio`（修复 unknown field 错误）
+- 图生图使用正确的 `aspect_ratio` 字段（可选，auto 时不传）
+- API Key 本地保存（config.json 或环境变量）
+- 自动轮询任务状态，完成后直接播放视频或显示图片
+- 同一局域网设备可访问
 
 ## 安装与运行
 
-### 1. 安装依赖
-
 ```bash
-cd hotapi-video-app
 pip install -r requirements.txt
-```
 
-### 2. 设置 API Key
+# 推荐设置环境变量
+export HOTAPI_API_KEY="hk_live_你的密钥"   # macOS / Linux
+# Windows PowerShell: $env:HOTAPI_API_KEY="hk_live_..."
 
-**推荐方式**：设置环境变量
-
-```bash
-# Windows PowerShell
-$env:HOTAPI_API_KEY="hk_live_你的密钥"
-
-# Linux / macOS
-export HOTAPI_API_KEY="hk_live_你的密钥"
-```
-
-也可以启动后在网页里直接输入并保存。
-
-### 3. 启动
-
-```bash
 python app.py
 ```
 
 启动后会显示本机和局域网地址，例如：
 
 ```
-本机访问：http://127.0.0.1:5000
-局域网访问：http://192.168.1.100:5000
+LAN  →  http://192.168.1.100:5000
+LOCAL →  http://127.0.0.1:5000
 ```
 
-同一 WiFi 下的手机、平板、其他电脑都可以直接访问使用。
-
-## 图生视频说明
-
-- 支持上传本地图片（JPEG/PNG/WebP）或直接填写图片 HTTPS URL。
-- 本地图片会先上传到 HotAPI 的临时存储（24小时后自动删除），再作为视频首帧。
-- 提示词在图生模式下为**可选**，主要用于描述画面如何运动。
+同一 WiFi 下的手机、平板、其他电脑可直接访问。
 
 ## 注意事项
 
-1. **费用**：视频按秒计费，不同模型和分辨率价格差异较大。请先确认余额。
-2. **结果保留**：生成的视频在 CDN 上只保留 **7 天**，请及时下载。
-3. **安全**：API Key 只存在你自己的电脑上，不要把 `config.json` 分享给别人。
-4. **防火墙**：如果其他设备无法访问，请检查本机防火墙是否允许 5000 端口。
+1. 费用按成功任务计费，请先确认余额。
+2. 生成结果在 CDN 上保留 **7 天**，请及时下载。
+3. 上传的参考图片 24 小时后自动删除。
+4. 不要分享 `config.json`。
+5. 图生视频时，Wan 推荐用 Adaptive ratio 以减少人物漂移。
 
 ## 支持的模型
 
-- `w3.0-spicy` — Wan 3.0（最便宜）
-- `seedance-2.6-flash-spicy` — Seedance 2.6 Flash
-- `seedance-2.5-spicy`
-- `seedance-2.6-spicy` — 高质量
-- `happywan-spicy`
+### 视频
+- w3.0-spicy (Wan 3.0)
+- seedance-2.6-flash-spicy
+- seedance-2.5-spicy
+- seedance-2.6-spicy
+- happywan-spicy
+
+### 图像
+- z-image-spicy
+- seedream-5.0-flash-spicy
+- seedream-5.0-lite-spicy
 
 ---
 
-需要 HotAPI Key 请前往：https://hotapi.ai
+需要 API Key：https://hotapi.ai
